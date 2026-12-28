@@ -1,0 +1,34 @@
+name: hejiao-push-flush
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  flush:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Trigger cloud function push flush
+        run: |
+          curl -sS -m 25 -X POST \
+            -H 'Content-Type: application/json' \
+            -d '{"key":"ac5fdb7d7a344bf74e8782febf11150e"}' \
+            -w '\nHTTP %{http_code}\n' \
+            https://hejiao-d6gj58hkf04b136c6-1584913012.ap-shanghai.app.tcloudbase.com/push-flush
+      - name: Keepalive (weekly, avoids 60-day schedule auto-disable)
+        if: github.event_name == 'schedule'
+        run: |
+          if [ "$(date -u +%u)" != "1" ]; then exit 0; fi
+          git clone --depth 1 "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" repo
+          cd repo
+          date -u +"%Y-%m-%d %H:%M UTC" > LAST_RUN.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add LAST_RUN.txt
+          git commit -m "chore: keepalive $(date -u +%F)"
+          git push
